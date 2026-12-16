@@ -19,9 +19,10 @@
    ========================================================================== */
 const CONFIG = {
   // Toggle between mock data and real Flask backend
-  USE_MOCK_DATA: true,
-  API_BASE_URL: "http://localhost:5000/api",
+  USE_MOCK_DATA: false,
+  API_BASE_URL: "/api",
   STORAGE_KEY: "domainpulse_saved_leads",
+  CLIENT_ID_KEY: "domainpulse_client_id",
   ANIMATION_FRAME_RATE: 60,
   TILT_MAX_ROTATION: 16, // degrees
   TILT_SMOOTHING: 0.1,
@@ -274,6 +275,11 @@ const AppState = {
   allDomains: [],
   filteredDomains: [],
   savedLeadIds: [],
+  savedDomains: [],
+  currentDomain: null,
+  clientId: "",
+  lastResultTotal: 0,
+  requestSequence: 0,
   currentSearch: "",
   currentIndustry: "ALL",
   currentSort: "NEWEST",
@@ -282,20 +288,35 @@ const AppState = {
 
   // Initialize state from localStorage
   init() {
-    const saved = localStorage.getItem(CONFIG.STORAGE_KEY);
-    if (saved) {
-      try {
-        this.savedLeadIds = JSON.parse(saved);
-      } catch (e) {
-        console.error("Failed to parse saved leads:", e);
-        this.savedLeadIds = [];
+    try {
+      this.clientId = localStorage.getItem(CONFIG.CLIENT_ID_KEY) || "";
+      if (!this.clientId) {
+        this.clientId = window.crypto?.randomUUID
+          ? window.crypto.randomUUID()
+          : `client-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+        localStorage.setItem(CONFIG.CLIENT_ID_KEY, this.clientId);
       }
+      const saved = localStorage.getItem(CONFIG.STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        this.savedLeadIds = Array.isArray(parsed)
+          ? [...new Set(parsed.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+          : [];
+      }
+    } catch (e) {
+      console.warn("Browser storage is unavailable; saved leads will rely on the server for this session.", e);
+      this.clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+      this.savedLeadIds = [];
     }
   },
 
   // Save current state to localStorage
   saveToStorage() {
-    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(this.savedLeadIds));
+    try {
+      localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(this.savedLeadIds));
+    } catch (e) {
+      console.warn("Could not persist the local saved-lead cache.", e);
+    }
   },
 
   // Toggle save status for a domain
@@ -320,6 +341,27 @@ const AppState = {
    DATA SERVICE LAYER (Mock Data + Flask API Ready)
    ========================================================================== */
 const MockDataService = {
+  async request(path, options = {}) {
+    const headers = new Headers(options.headers || {});
+    headers.set("Accept", "application/json");
+    if (AppState.clientId) headers.set("X-Client-ID", AppState.clientId);
+    if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    const response = await fetch(`${CONFIG.API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      let message = `Request failed (${response.status})`;
+      try {
+        const payload = await response.json();
+        message = payload?.error?.message || message;
+      } catch (_) { /* retain HTTP fallback message */ }
+      throw new Error(message);
+    }
+    return response;
+  },
+
   // Simulate API delay
   delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -327,6 +369,19 @@ const MockDataService = {
 
   // Get all domains (with optional search/filter)
   async getDomains(options = {}) {
+    if (!CONFIG.USE_MOCK_DATA) {
+      const params = new URLSearchParams({
+        search: options.search || "",
+        industry: options.industry || "ALL",
+        sort: options.sort || "NEWEST",
+        dateFilter: options.dateFilter || "ALL",
+        limit: "1000",
+      });
+      const response = await this.request(`/domains?${params}`);
+      const payload = await response.json();
+      AppState.lastResultTotal = Number(payload.total ?? payload.items?.length ?? 0);
+      return Array.isArray(payload) ? payload : (Array.isArray(payload.items) ? payload.items : []);
+    }
     await this.delay(400); // Simulate network latency
 
     let results = [...MOCK_DOMAINS];
@@ -377,11 +432,16 @@ const MockDataService = {
       }
     }
 
+    AppState.lastResultTotal = results.length;
     return results;
   },
 
   // Get analytics data
   async getAnalytics() {
+    if (!CONFIG.USE_MOCK_DATA) {
+      const response = await this.request("/analytics");
+      return response.json();
+    }
     await this.delay(300);
 
     const totalDomains = MOCK_DOMAINS.length;
@@ -409,7 +469,49 @@ const MockDataService = {
       industryDistribution: industryDist,
     };
   },
+
+  async getDomain(domainId) {
+    const inMemory = AppState.allDomains.find(domain => Number(domain.id) === Number(domainId))
+      || AppState.savedDomains.find(domain => Number(domain.id) === Number(domainId));
+    if (CONFIG.USE_MOCK_DATA) return inMemory || MOCK_DOMAINS.find(domain => domain.id === Number(domainId));
+    if (inMemory) return inMemory;
+    const response = await this.request(`/domains/${encodeURIComponent(domainId)}`);
+    return response.json();
+  },
+
+  async getSavedLeads() {
+    if (CONFIG.USE_MOCK_DATA) {
+      const items = MOCK_DOMAINS.filter(domain => AppState.isSaved(domain.id));
+      return { items, ids: items.map(item => item.id), total: items.length };
+    }
+    const response = await this.request("/saved-leads");
+    return response.json();
+  },
+
+  async saveLead(domainId) {
+    const response = await this.request("/saved-leads", {
+      method: "POST",
+      body: JSON.stringify({ domain_id: Number(domainId) }),
+    });
+    return response.json();
+  },
+
+  async removeSavedLead(domainId) {
+    const response = await this.request(`/saved-leads/${encodeURIComponent(domainId)}`, { method: "DELETE" });
+    return response.json();
+  },
+
+  async clearSavedLeads() {
+    const response = await this.request("/saved-leads", { method: "DELETE" });
+    return response.json();
+  },
 };
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+}
 
 /* ==========================================================================
    RENDER ENGINE — DOM MANIPULATION & CARD GENERATION
@@ -464,18 +566,18 @@ const RenderEngine = {
       <article class="domain-card tilt-card" data-domain-id="${domain.id}" data-tilt>
         <div>
           <div class="card-top-bar">
-            <span class="industry-chip ${industryClass}">${domain.industry}</span>
+            <span class="industry-chip ${industryClass}">${escapeHTML(domain.industry)}</span>
             <span class="card-score-pill ${scoreClass}">
               <i class="fa-solid fa-bolt"></i> ${domain.leadScore}
             </span>
           </div>
 
-          <h3 class="card-domain-name">${domain.domain}</h3>
+          <h3 class="card-domain-name">${escapeHTML(domain.domain)}</h3>
           <p class="card-reg-date">
-            <i class="fa-regular fa-calendar"></i> Registered ${formattedDate} • ${domain.tld}
+            <i class="fa-regular fa-calendar"></i> Registered ${escapeHTML(formattedDate)} • ${escapeHTML(domain.tld)}
           </p>
 
-          <p class="card-description">${domain.description}</p>
+          <p class="card-description">${escapeHTML(domain.description)}</p>
         </div>
 
         <div class="card-actions-bar">
@@ -499,6 +601,8 @@ const RenderEngine = {
 
     if (domains.length === 0) {
       container.innerHTML = "";
+      const counterEl = document.getElementById("visible-results-count");
+      if (counterEl) counterEl.textContent = "0";
       document.getElementById("discovery-empty")?.classList.remove("hidden");
       document.getElementById("discovery-loading")?.classList.add("hidden");
       return;
@@ -509,7 +613,7 @@ const RenderEngine = {
 
     // Update results counter
     const counterEl = document.getElementById("visible-results-count");
-    if (counterEl) counterEl.textContent = domains.length;
+    if (counterEl) counterEl.textContent = Number(AppState.lastResultTotal || domains.length).toLocaleString();
 
     // Initialize tilt effects on new cards
     TiltController.initCards();
@@ -538,7 +642,7 @@ const RenderEngine = {
 
   // Render saved leads
   renderSavedLeads() {
-    const savedDomains = MOCK_DOMAINS.filter(d => AppState.isSaved(d.id));
+    const savedDomains = AppState.savedDomains || [];
     const container = document.getElementById("saved-cards-grid");
     const emptyState = document.getElementById("saved-empty-state");
 
@@ -588,10 +692,36 @@ const RenderEngine = {
       requestAnimationFrame(animate);
     };
 
-    animateValue("stat-total-domains", analytics.totalDomains * 1000); // Simulated larger number
+    animateValue("stat-total-domains", analytics.totalDomains);
     animateValue("stat-new-today", analytics.todayCount);
     animateValue("stat-potential-leads", analytics.highLeads);
     animateValue("stat-industries-count", analytics.industriesCount);
+
+    const liveCount = document.getElementById("live-indexed-count");
+    if (liveCount) liveCount.textContent = Number(analytics.todayCount || 0).toLocaleString();
+
+    // Reuse the existing score-tier boxes and styles with current database counts.
+    const scoreDistribution = analytics.scoreDistribution || {};
+    const tiers = [
+      { key: "high", selector: ".score-tier-box.high" },
+      { key: "medium", selector: ".score-tier-box.medium" },
+      { key: "low", selector: ".score-tier-box.low" },
+    ];
+    const maxTier = Math.max(1, ...tiers.map(tier => Number(scoreDistribution[tier.key] || 0)));
+    tiers.forEach(tier => {
+      const box = document.querySelector(tier.selector);
+      const count = Number(scoreDistribution[tier.key] || 0);
+      const countEl = box?.querySelector(".tier-count");
+      const barEl = box?.querySelector(".tier-bar-fill");
+      if (countEl) countEl.textContent = `${count.toLocaleString()} Leads`;
+      if (barEl) barEl.style.width = `${Math.round((count / maxTier) * 100)}%`;
+    });
+
+    const refreshLabel = document.querySelector(".analytics-refresh-time");
+    if (refreshLabel && analytics.lastUpdated) {
+      const textNode = [...refreshLabel.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+      if (textNode) textNode.textContent = ` Updated ${new Date(analytics.lastUpdated).toLocaleString()}`;
+    }
   },
 
   // Render analytics charts (SVG-based)
@@ -599,10 +729,12 @@ const RenderEngine = {
     // Industry Distribution Donut Chart
     const industryContainer = document.getElementById("industry-chart-container");
     if (industryContainer) {
-      const data = Object.entries(analytics.industryDistribution);
-      const total = data.reduce((sum, [, val]) => sum + val, 0);
+      const data = Object.entries(analytics.industryDistribution || {}).filter(([, val]) => Number(val) > 0);
+      const total = data.reduce((sum, [, val]) => sum + Number(val), 0);
       const colors = ["#00f5d4", "#7b2cbf", "#10b981", "#f59e0b", "#38bdf8", "#a78bfa", "#f43f5e", "#4ade80"];
 
+      if (!total) industryContainer.textContent = "No classified domain data available yet.";
+      else {
       let cumulativePercent = 0;
       const segments = data.map(([industry, count], i) => {
         const percent = count / total;
@@ -649,19 +781,24 @@ const RenderEngine = {
           ${data.map(([industry, count], i) => `
             <div style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-secondary);">
               <span style="width: 10px; height: 10px; border-radius: 2px; background: ${colors[i % colors.length]};"></span>
-              ${industry}
+              ${escapeHTML(industry)}
             </div>
           `).join("")}
         </div>
       `;
+      }
     }
 
-    // Trend Line Chart (7 days simulated)
+    // Trend line is based on stored registration dates.
     const trendContainer = document.getElementById("trend-chart-container");
     if (trendContainer) {
-      const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-      const values = [180, 220, 195, 260, 240, 310, 285]; // Simulated data
-      const maxVal = Math.max(...values);
+      const trend = analytics.dailyTrend || [];
+      const days = trend.map(item => new Date(`${item.date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }));
+      const values = trend.map(item => Number(item.count) || 0);
+      if (!values.length) {
+        trendContainer.textContent = "No registration trend data available yet.";
+      } else {
+      const maxVal = Math.max(1, ...values);
       const width = 320;
       const height = 180;
       const padding = 30;
@@ -709,6 +846,7 @@ const RenderEngine = {
           }).join("")}
         </svg>
       `;
+      }
     }
   },
 
@@ -756,6 +894,8 @@ const TiltController = {
   initCards() {
     this.cards = document.querySelectorAll("[data-tilt]");
     this.cards.forEach(card => {
+      if (card.dataset.tiltInitialized === "true") return;
+      card.dataset.tiltInitialized = "true";
       card.addEventListener("mousemove", (e) => this.handleMouseMove(e, card));
       card.addEventListener("mouseleave", (e) => this.handleMouseLeave(e, card));
     });
@@ -818,6 +958,10 @@ const ThreeHero = {
   init() {
     const canvas = document.getElementById("three-hero-canvas");
     if (!canvas) return;
+    if (typeof THREE === "undefined") {
+      console.warn("Three.js could not be loaded; the rest of the application will continue without the hero animation.");
+      return;
+    }
 
     // Scene setup
     this.scene = new THREE.Scene();
@@ -832,7 +976,12 @@ const ThreeHero = {
     this.camera.position.z = 5;
 
     // Renderer setup
-    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    try {
+      this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    } catch (error) {
+      console.warn("WebGL is unavailable; the Three.js hero animation is disabled.", error);
+      return;
+    }
     this.renderer.setSize(canvas.clientWidth, canvas.clientHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
@@ -1001,6 +1150,80 @@ const ThreeHero = {
    UI CONTROLLER — EVENT LISTENERS & INTERACTIONS
    ========================================================================== */
 const UIController = {
+  setApiStatus(status, unavailable = false) {
+    const label = document.getElementById("api-status-text");
+    const dot = document.querySelector(".status-indicator-dot");
+    if (!label || !dot) return;
+    let message = "Mode: Backend unavailable";
+    if (!unavailable && status) {
+      if (status.mode === "demo") {
+        message = status.providerConfigured
+          ? "Mode: Demo Dataset · Provider Not Yet Imported"
+          : "Mode: Demonstration Dataset · Not Real-Time";
+      } else if (status.mode === "mixed") {
+        message = "Mode: Demo + Imported Records · Not Real-Time";
+      } else {
+        message = "Mode: Imported Records · Not Real-Time";
+      }
+    }
+    label.textContent = message;
+    // Keep the existing amber demo indicator until a true streaming source exists.
+    dot.className = "status-indicator-dot mock";
+
+    const recordCount = status && !unavailable
+      ? Number(status.demoRecords || 0) + Number(status.importedRecords || 0)
+      : null;
+    const countEl = document.getElementById("live-indexed-count");
+    const statusText = document.querySelector(".live-status-pill .status-text");
+    if (countEl && statusText) {
+      countEl.textContent = recordCount === null ? "—" : recordCount.toLocaleString();
+      const recordLabel = status?.mode === "demo"
+        ? " Demo"
+        : status?.mode === "mixed" ? " Stored" : " Imported";
+      statusText.replaceChildren(countEl, document.createTextNode(recordCount === null ? " Backend Unavailable" : recordLabel));
+    }
+
+    const indexTitle = document.querySelector("#stats-dashboard .section-title");
+    if (indexTitle) indexTitle.textContent = "Domain Lead Index";
+    const recentLabel = document.querySelector("#stat-new-today");
+    const recentLabelText = recentLabel?.closest(".stat-card")?.querySelector(".stat-label");
+    if (recentLabelText) recentLabelText.textContent = "Records in Last 24 Hours";
+
+    const heroSubtitle = document.querySelector(".hero-subtitle");
+    if (heroSubtitle) {
+      heroSubtitle.textContent = "DomainPulse AI demonstrates early domain-intelligence workflows using labeled sample records and records added through configured ingestion. No live registry feed is active; lead scores are research estimates, not proof that a business exists.";
+    }
+    const tickerLabel = document.querySelector(".hero-live-ticker .ticker-label");
+    if (tickerLabel) {
+      const icon = tickerLabel.querySelector("i");
+      tickerLabel.replaceChildren(icon, document.createTextNode(" Stored Record Sample:"));
+    }
+    const loadingMessage = document.querySelector("#discovery-loading p");
+    if (loadingMessage) loadingMessage.textContent = "Loading and filtering stored domain records...";
+
+    const heroCards = document.querySelectorAll(".glass-float-card");
+    heroCards.forEach((card, index) => {
+      const domain = AppState.allDomains[index];
+      if (!domain) {
+        card.classList.add("hidden");
+        return;
+      }
+      card.classList.remove("hidden");
+      const extension = card.querySelector(".extension-pill");
+      const scoreBadge = card.querySelector(".score-badge");
+      const name = card.querySelector(".float-domain-name");
+      const meta = card.querySelector(".float-meta");
+      if (extension) extension.textContent = domain.tld || "";
+      if (scoreBadge) {
+        const icon = scoreBadge.querySelector("i");
+        scoreBadge.classList.toggle("high-score", Number(domain.leadScore) >= 80);
+        scoreBadge.replaceChildren(icon, document.createTextNode(` ${Number(domain.leadScore) || 0} ${domain.isDemo ? "Demo" : "Imported"} Score`));
+      }
+      if (name) name.textContent = domain.domain || "Domain unavailable";
+      if (meta) meta.textContent = `${domain.industry || "Unclassified"} · ${domain.isDemo ? "Demo data · not live" : "Imported record · not live"}`;
+    });
+  },
+
   // Initialize all event listeners
   init() {
     // Search functionality
@@ -1109,18 +1332,26 @@ const UIController = {
 
   // Apply all filters and render results
   async applyFilters() {
+    const sequence = ++AppState.requestSequence;
     RenderEngine.setLoading(true);
-
-    const results = await MockDataService.getDomains({
-      search: AppState.currentSearch,
-      industry: AppState.currentIndustry,
-      sort: AppState.currentSort,
-      dateFilter: AppState.currentDateFilter,
-    });
-
-    AppState.filteredDomains = results;
-    RenderEngine.renderDomains(results);
-    RenderEngine.setLoading(false);
+    try {
+      const results = await MockDataService.getDomains({
+        search: AppState.currentSearch,
+        industry: AppState.currentIndustry,
+        sort: AppState.currentSort,
+        dateFilter: AppState.currentDateFilter,
+      });
+      if (sequence !== AppState.requestSequence) return;
+      AppState.filteredDomains = results;
+      await RenderEngine.renderDomains(results);
+    } catch (error) {
+      if (sequence === AppState.requestSequence) {
+        console.error("Could not load filtered domains:", error);
+        RenderEngine.showToast(`Could not load domain records: ${error.message}`, "error");
+      }
+    } finally {
+      if (sequence === AppState.requestSequence) RenderEngine.setLoading(false);
+    }
   },
 
   // Reset all filters
@@ -1146,61 +1377,77 @@ const UIController = {
   },
 
   // Open domain details modal
-  openDomainModal(domainId) {
-    const domain = MOCK_DOMAINS.find(d => d.id === domainId);
-    if (!domain) return;
-
+  async openDomainModal(domainId) {
     const modal = document.getElementById("domain-modal");
     if (!modal) return;
+    let domain;
+    try {
+      domain = await MockDataService.getDomain(domainId);
+    } catch (error) {
+      RenderEngine.showToast(`Could not load domain details: ${error.message}`, "error");
+      return;
+    }
+    if (!domain) {
+      RenderEngine.showToast("Domain record is no longer available", "error");
+      return;
+    }
+    AppState.currentDomain = domain;
 
-    // Populate modal content
     document.getElementById("modal-domain-title").textContent = domain.domain;
     document.getElementById("modal-industry-tag").textContent = domain.industry;
     document.getElementById("modal-tld-tag").textContent = domain.tld;
-    document.getElementById("modal-registered-date").innerHTML = `
-      <i class="fa-solid fa-calendar"></i> Registered: ${new Date(domain.registeredDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-    `;
-
-    // Score gauge
-    const scoreValue = document.getElementById("modal-score-value");
-    const gaugeBar = document.getElementById("modal-gauge-bar");
-    scoreValue.textContent = domain.leadScore;
-
-    // Calculate stroke-dashoffset (circumference = 2 * PI * 42 ≈ 264)
-    const maxDashOffset = 264;
-    const dashOffset = maxDashOffset - (domain.leadScore / 100) * maxDashOffset;
-    gaugeBar.style.strokeDashoffset = dashOffset;
-
-    // Score explanation
-    document.getElementById("modal-score-explanation").textContent = this.getScoreExplanation(domain.leadScore);
-
-    // Business hypothesis
-    document.getElementById("modal-business-hypothesis").textContent = domain.description;
-
-    // Keywords
-    const keywordsContainer = document.getElementById("modal-keywords-container");
-    keywordsContainer.innerHTML = domain.keywords.map(k =>
-      `<span class="modal-chip">${k}</span>`
-    ).join("");
-
-    // Web status
-    const statusEl = document.getElementById("modal-web-status");
-    if (domain.status === "active") {
-      statusEl.innerHTML = '<i class="fa-solid fa-globe"></i> Website Active';
-      statusEl.className = "data-val status-active";
-    } else {
-      statusEl.innerHTML = '<i class="fa-solid fa-server"></i> Default Registrar Parking Page';
-      statusEl.className = "data-val status-parking";
+    const registeredEl = document.getElementById("modal-registered-date");
+    const calendarIcon = registeredEl?.querySelector("i");
+    if (registeredEl) {
+      registeredEl.replaceChildren();
+      if (calendarIcon) registeredEl.appendChild(calendarIcon);
+      registeredEl.append(` Registered: ${new Date(domain.registeredDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}`);
     }
 
-    // Update bookmark button state
+    const score = Math.max(0, Math.min(100, Number(domain.leadScore) || 0));
+    document.getElementById("modal-score-value").textContent = score;
+    const maxDashOffset = 264;
+    document.getElementById("modal-gauge-bar").style.strokeDashoffset = maxDashOffset - (score / 100) * maxDashOffset;
+    document.getElementById("modal-score-explanation").textContent = domain.scoreExplanation || this.getScoreExplanation(score);
+    document.getElementById("modal-business-hypothesis").textContent = domain.description || "No description was supplied by the data source.";
+
+    const keywordsContainer = document.getElementById("modal-keywords-container");
+    keywordsContainer.replaceChildren(...(Array.isArray(domain.keywords) ? domain.keywords : []).map(keyword => {
+      const chip = document.createElement("span");
+      chip.className = "modal-chip";
+      chip.textContent = keyword;
+      return chip;
+    }));
+
+    const sourceTag = document.getElementById("modal-status-tag");
+    if (sourceTag) {
+      sourceTag.className = "verification-badge";
+      sourceTag.replaceChildren();
+      const sourceIcon = document.createElement("i");
+      sourceIcon.className = domain.isDemo ? "fa-solid fa-flask" : "fa-solid fa-circle-info";
+      sourceTag.append(sourceIcon, document.createTextNode(domain.isDemo ? " Demonstration example · unverified" : " Imported record · not independently verified"));
+    }
+
+    const statusEl = document.getElementById("modal-web-status");
+    if (domain.isDemo) {
+      statusEl.textContent = domain.status === "active" ? "Demo status: Website Active" : "Demo status: Registrar Parking";
+      statusEl.className = "data-val status-parking";
+    } else if (domain.status === "active") {
+      statusEl.innerHTML = '<i class="fa-solid fa-globe"></i> Reported active (not independently checked)';
+      statusEl.className = "data-val status-active";
+    } else if (domain.status === "parking") {
+      statusEl.innerHTML = '<i class="fa-solid fa-server"></i> Reported registrar parking';
+      statusEl.className = "data-val status-parking";
+    } else {
+      statusEl.textContent = "Availability not checked";
+      statusEl.className = "data-val";
+    }
+
     const bookmarkBtn = document.getElementById("modal-bookmark-btn");
     const isSaved = AppState.isSaved(domainId);
     bookmarkBtn.innerHTML = isSaved
       ? '<i class="fa-solid fa-bookmark"></i> Saved'
       : '<i class="fa-regular fa-bookmark"></i> Save to My Leads';
-
-    // Show modal
     modal.classList.remove("hidden");
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
@@ -1217,6 +1464,22 @@ const UIController = {
     }
   },
 
+  async loadSavedLeads() {
+    let payload = await MockDataService.getSavedLeads();
+    // Migrate legacy local bookmarks once, when the new server-side list is empty.
+    if (!CONFIG.USE_MOCK_DATA && !(payload.ids || []).length && AppState.savedLeadIds.length) {
+      for (const id of [...AppState.savedLeadIds]) {
+        try { await MockDataService.saveLead(id); }
+        catch (error) { console.info(`Skipping legacy saved record ${id}: ${error.message}`); }
+      }
+      payload = await MockDataService.getSavedLeads();
+    }
+    AppState.savedLeadIds = (payload.ids || []).map(Number);
+    AppState.savedDomains = payload.items || [];
+    AppState.saveToStorage();
+    return payload;
+  },
+
   // Close modal
   closeModal() {
     const modal = document.getElementById("domain-modal");
@@ -1227,24 +1490,40 @@ const UIController = {
     document.body.style.overflow = "";
   },
 
+  async updateSavedLeadState(domainId, shouldSave) {
+    try {
+      let result;
+      if (CONFIG.USE_MOCK_DATA) {
+        if (AppState.isSaved(domainId) !== shouldSave) AppState.toggleSave(domainId);
+        result = await MockDataService.getSavedLeads();
+      } else if (shouldSave) {
+        result = await MockDataService.saveLead(domainId);
+      } else {
+        result = await MockDataService.removeSavedLead(domainId);
+      }
+      AppState.savedLeadIds = (result.ids || []).map(Number);
+      AppState.savedDomains = result.items || [];
+      AppState.saveToStorage();
+      RenderEngine.renderSavedLeads();
+      return true;
+    } catch (error) {
+      console.error("Saved-lead update failed:", error);
+      RenderEngine.showToast(`Could not update saved leads: ${error.message}`, "error");
+      return false;
+    }
+  },
+
   // Toggle bookmark from modal
-  toggleModalBookmark() {
-    const domainTitle = document.getElementById("modal-domain-title");
-    if (!domainTitle) return;
-
-    const domain = MOCK_DOMAINS.find(d => d.domain === domainTitle.textContent);
+  async toggleModalBookmark() {
+    const domain = AppState.currentDomain;
     if (!domain) return;
-
-    const wasAdded = AppState.toggleSave(domain.id);
-    AppState.saveToStorage();
-
+    const wasAdded = !AppState.isSaved(domain.id);
+    if (!await this.updateSavedLeadState(domain.id, wasAdded)) return;
     const bookmarkBtn = document.getElementById("modal-bookmark-btn");
     bookmarkBtn.innerHTML = wasAdded
       ? '<i class="fa-solid fa-bookmark"></i> Saved'
       : '<i class="fa-regular fa-bookmark"></i> Save to My Leads';
-
     RenderEngine.showToast(wasAdded ? "Lead saved to workspace!" : "Lead removed from workspace");
-    RenderEngine.renderSavedLeads();
   },
 
   // Copy domain name to clipboard
@@ -1261,91 +1540,114 @@ const UIController = {
   },
 
   // Toggle bookmark from card
-  toggleBookmark(domainId, btn) {
-    const wasAdded = AppState.toggleSave(domainId);
-    AppState.saveToStorage();
-
-    // Update button visual state
+  async toggleBookmark(domainId, btn) {
+    const wasAdded = !AppState.isSaved(domainId);
+    if (!await this.updateSavedLeadState(domainId, wasAdded)) return;
     const icon = btn.querySelector("i");
     btn.classList.toggle("saved", wasAdded);
-    icon.className = wasAdded ? "fa-solid fa-bookmark" : "fa-regular fa-bookmark";
-
+    if (icon) icon.className = wasAdded ? "fa-solid fa-bookmark" : "fa-regular fa-bookmark";
     RenderEngine.showToast(wasAdded ? "Lead saved to workspace!" : "Lead removed from workspace");
-    RenderEngine.renderSavedLeads();
   },
 
   // Export saved leads to CSV
-  exportSavedToCSV() {
-    const savedDomains = MOCK_DOMAINS.filter(d => AppState.isSaved(d.id));
-
-    if (savedDomains.length === 0) {
+  async exportSavedToCSV() {
+    if (!AppState.savedDomains.length) {
       RenderEngine.showToast("No saved leads to export", "error");
       return;
     }
-
-    const headers = ["ID", "Domain", "Industry", "TLD", "Lead Score", "Registered Date", "Description"];
-    const rows = savedDomains.map(d => [
-      d.id,
-      d.domain,
-      d.industry,
-      d.tld,
-      d.leadScore,
-      d.registeredDate,
-      `"${d.description.replace(/"/g, '""')}"`,
-    ]);
-
-    const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-
-    // Create download link
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `domainpulse-saved-leads-${new Date().toISOString().split("T")[0]}.csv`;
-    link.click();
-
-    RenderEngine.showToast("CSV exported successfully!");
+    try {
+      let blob;
+      if (!CONFIG.USE_MOCK_DATA) {
+        const response = await MockDataService.request("/saved-leads/export.csv", { headers: { Accept: "text/csv" } });
+        blob = await response.blob();
+      } else {
+        const headers = ["ID", "Domain", "Industry", "TLD", "Lead Score", "Registered Date", "Description"];
+        const quote = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
+        const rows = AppState.savedDomains.map(d => [d.id, d.domain, d.industry, d.tld, d.leadScore, d.registeredDate, d.description].map(quote));
+        blob = new Blob([[headers.map(quote).join(","), ...rows.map(row => row.join(","))].join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `domainpulse-saved-leads-${new Date().toISOString().split("T")[0]}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      RenderEngine.showToast("CSV exported successfully!");
+    } catch (error) {
+      RenderEngine.showToast(`CSV export failed: ${error.message}`, "error");
+    }
   },
 
   // Clear all saved leads
-  clearAllSaved() {
+  async clearAllSaved() {
     if (!confirm("Are you sure you want to remove all saved leads? This cannot be undone.")) return;
-
-    AppState.savedLeadIds = [];
-    AppState.saveToStorage();
-    RenderEngine.renderSavedLeads();
-    RenderEngine.showToast("All saved leads cleared");
+    try {
+      const result = CONFIG.USE_MOCK_DATA
+        ? await (async () => { AppState.savedLeadIds = []; return { items: [], ids: [] }; })()
+        : await MockDataService.clearSavedLeads();
+      AppState.savedLeadIds = result.ids || [];
+      AppState.savedDomains = result.items || [];
+      AppState.saveToStorage();
+      RenderEngine.renderSavedLeads();
+      RenderEngine.showToast("All saved leads cleared");
+    } catch (error) {
+      RenderEngine.showToast(`Could not clear saved leads: ${error.message}`, "error");
+    }
   },
 };
 
 /* ==========================================================================
-   LIVE TICKER — SIMULATED REAL-TIME DOMAIN STREAM
+   REGISTRATION TICKER — STORED RECORDS, MODE EXPLICITLY SHOWN
    ========================================================================== */
 const LiveTicker = {
-  domains: [
-    { domain: "neurohealth.ai", industry: "Healthcare", time: "2m" },
-    { domain: "fintechpro.com", industry: "Finance", time: "5m" },
-    { domain: "edulearn.io", industry: "Education", time: "8m" },
-    { domain: "greentech.energy", industry: "Renewable Energy", time: "12m" },
-    { domain: "shopsmart.store", industry: "E-commerce", time: "15m" },
-    { domain: "cloudai.tech", industry: "Technology", time: "18m" },
-  ],
+  domains: [],
   currentIndex: 0,
+  mode: "demo",
 
-  init() {
-    setInterval(() => {
-      this.updateTicker();
-    }, 4000);
+  async init() {
+    await this.refresh();
+    setInterval(() => this.updateTicker(), 7000);
+  },
+
+  async refresh() {
+    if (CONFIG.USE_MOCK_DATA) {
+      this.domains = MOCK_DOMAINS.slice(0, 6);
+      this.mode = "demo";
+    } else {
+      try {
+        const response = await MockDataService.request("/ticker?limit=6");
+        const payload = await response.json();
+        this.domains = payload.items || [];
+        this.mode = payload.mode || "demo";
+      } catch (error) {
+        this.domains = [];
+        console.warn("Registration ticker is unavailable:", error);
+      }
+    }
+    this.currentIndex = 0;
+    this.updateTicker();
   },
 
   updateTicker() {
     const tickerEl = document.getElementById("live-ticker-text");
     if (!tickerEl) return;
-
+    if (!this.domains.length) {
+      tickerEl.textContent = "No registration records available. Configure a data source to populate this stream.";
+      return;
+    }
     const item = this.domains[this.currentIndex];
-    tickerEl.innerHTML = `
-      <span class="ticker-domain">${item.domain}</span> registered ${item.time} ago in <span class="ticker-industry">${item.industry}</span>
-    `;
-
+    const domain = document.createElement("span");
+    domain.className = "ticker-domain";
+    domain.textContent = item.domain;
+    const industry = document.createElement("span");
+    industry.className = "ticker-industry";
+    industry.textContent = item.industry;
+    const date = new Date(item.registeredDate);
+    const formattedDate = Number.isNaN(date.getTime())
+      ? "date unavailable"
+      : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    tickerEl.replaceChildren(document.createTextNode(item.isDemo ? "Demo example (not live): " : "Imported record (not live): "));
+    tickerEl.append(domain, document.createTextNode(` · registered ${formattedDate} · `), industry);
     this.currentIndex = (this.currentIndex + 1) % this.domains.length;
   },
 };
@@ -1366,66 +1668,47 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Initialize Three.js hero experience
   ThreeHero.init();
 
-  // Initialize live ticker
-  LiveTicker.init();
-
   // Load initial data
   RenderEngine.setLoading(true);
+  try {
+    const [domains, analytics, healthResponse] = await Promise.all([
+      MockDataService.getDomains({ sort: "NEWEST" }),
+      MockDataService.getAnalytics(),
+      MockDataService.request("/health"),
+    ]);
+    const health = await healthResponse.json();
+    AppState.allDomains = domains;
+    AppState.filteredDomains = domains;
+    AppState.lastResultTotal = Number(health.demoRecords || 0) + Number(health.importedRecords || 0);
 
-  const [domains, analytics] = await Promise.all([
-    MockDataService.getDomains({ sort: "NEWEST" }),
-    MockDataService.getAnalytics(),
-  ]);
-
-  AppState.allDomains = domains;
-  AppState.filteredDomains = domains;
-
-  RenderEngine.renderDomains(domains);
-  RenderEngine.renderStats(analytics);
-  RenderEngine.renderCharts(analytics);
-  RenderEngine.renderSavedLeads();
-
-  RenderEngine.setLoading(false);
-
-  // Update API mode indicator
-  const apiIndicator = document.getElementById("api-status-text");
-  const apiDot = document.querySelector(".status-indicator-dot");
-  if (apiIndicator && apiDot) {
-    if (CONFIG.USE_MOCK_DATA) {
-      apiIndicator.textContent = "Mode: Demo Mock Dataset";
-      apiDot.className = "status-indicator-dot mock";
-    } else {
-      apiIndicator.textContent = "Mode: Flask API Connected";
-      apiDot.className = "status-indicator-dot live";
+    try {
+      await UIController.loadSavedLeads();
+    } catch (error) {
+      console.warn("Saved leads could not be loaded:", error);
+      RenderEngine.showToast(`Saved leads are unavailable: ${error.message}`, "error");
     }
-  }
 
-  console.log("DomainPulse AI initialized successfully!");
-  console.log("To connect Flask backend: Set CONFIG.USE_MOCK_DATA = false in app.js");
+    await RenderEngine.renderDomains(domains);
+    RenderEngine.renderStats(analytics);
+    RenderEngine.renderCharts(analytics);
+    RenderEngine.renderSavedLeads();
+    UIController.setApiStatus(health);
+    RenderEngine.setLoading(false);
+    await LiveTicker.init();
+    console.log("DomainPulse AI initialized from the Flask API.");
+  } catch (error) {
+    console.error("DomainPulse AI startup failed:", error);
+    UIController.setApiStatus(null, true);
+    RenderEngine.setLoading(false);
+    RenderEngine.showToast(`Backend unavailable: ${error.message}`, "error");
+  }
 });
 
 /* ==========================================================================
-   FLASK API INTEGRATION GUIDE (For Future Backend Connection)
+   FLASK API INTEGRATION NOTES
    ==========================================================================
-   When ready to connect the Python Flask backend:
-
-   1. Update CONFIG at top of this file:
-      USE_MOCK_DATA: false
-
-   2. Create Flask endpoints:
-      GET /api/domains              - Return all domains with filters
-      GET /api/domains/search?q=    - Search by keyword
-      GET /api/domains/analytics    - Return analytics data
-      POST /api/domains/:id/save    - Save domain (optional, use localStorage instead)
-
-   3. Replace MockDataService.getDomains() with:
-      async getDomains(options) {
-        const params = new URLSearchParams(options);
-        const response = await fetch(`${CONFIG.API_BASE_URL}/domains?${params}`);
-        return await response.json();
-      }
-
-   4. Ensure CORS is enabled in Flask:
-      from flask_cors import CORS
-      CORS(app)
+   Live mode is same-origin at /api. The Flask application serves the UI and
+   API together, so CORS configuration is intentionally not needed. The only
+   bundled records are labeled demo data and the interface never calls them
+   real-time registrations.
    ========================================================================== */
