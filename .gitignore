@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# DomainPulse local secrets, model binaries, and runtime database files
+# DomainPulse optional classifier model
+backend/data/*.joblib

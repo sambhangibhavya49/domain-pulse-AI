@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DomainPulse AI — Discover Tomorrow's Businesses Today</title>
+    <meta name="description" content="AI-powered startup lead discovery platform analyzing newly registered domain names to identify emerging market opportunities.">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome Icons CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+    <!-- Three.js CDN for Interactive 3D Hero Experience -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <!-- Custom Style Sheet -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Ambient Ambient Particle & Glow Canvas -->
+    <div id="ambient-bg" class="ambient-bg"></div>
+
+    <!-- Navigation Bar -->
+    <header class="navbar-wrapper">
+        <nav class="navbar floating-glass" id="main-nav">
+            <div class="nav-brand">
+                <div class="brand-logo-3d">
+                    <div class="logo-core"></div>
+                    <div class="logo-pulse"></div>
+                </div>
+                <span class="brand-name">DomainPulse <span class="brand-ai">AI</span></span>
+            </div>
+
+            <ul class="nav-links" id="nav-menu">
+                <li><a href="#hero" class="nav-link active"><i class="fa-solid fa-house"></i> Home</a></li>
+                <li><a href="#discovery-section" class="nav-link"><i class="fa-solid fa-compass"></i> Discover</a></li>
+                <li><a href="#analytics-section" class="nav-link"><i class="fa-solid fa-chart-pie"></i> Analytics</a></li>
+                <li><a href="#saved-leads-section" class="nav-link"><i class="fa-solid fa-bookmark"></i> Saved Leads <span class="badge-count" id="saved-badge-count">0</span></a></li>
+                <li><a href="#about-section" class="nav-link"><i class="fa-solid fa-circle-info"></i> About</a></li>
+            </ul>
+
+            <div class="nav-actions">
+                <div class="live-status-pill">
+                    <span class="status-dot pulsing"></span>
+                    <span class="status-text"><span id="live-indexed-count">1,428</span> Leads Today</span>
+                </div>
+                <button class="avatar-btn tactile-btn" aria-label="User Profile">
+                    <i class="fa-solid fa-user-astronaut"></i>
+                </button>
+                <button class="mobile-toggle" id="mobile-menu-toggle" aria-label="Toggle navigation">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content Wrapper -->
+    <main class="main-container">
+
+        <!-- SECTION 1: Hero Section with 3D Experience -->
+        <section id="hero" class="hero-section">
+            <div class="hero-grid">
+                <div class="hero-content">
+                    <div class="hero-tag-wrapper">
+                        <span class="hero-tag">
+                            <i class="fa-solid fa-bolt"></i> Next-Gen Startup Intelligence
+                        </span>
+                        <span class="hero-disclaimer-pill"><i class="fa-solid fa-flask"></i> College Demo Mode</span>
+                    </div>
+
+                    <h1 class="hero-title">
+                        Discover <span class="text-gradient">Tomorrow's</span> Businesses Today.
+                    </h1>
+
+                    <p class="hero-subtitle">
+                        DomainPulse AI continuously monitors global domain registries, applying machine learning algorithms to identify emerging startups, stealth projects, and high-value business leads before they launch.
+                    </p>
+
+                    <div class="hero-cta-group">
+                        <a href="#discovery-section" class="tactile-btn btn-primary btn-lg">
+                            <span>Explore Domains</span>
+                            <i class="fa-solid fa-arrow-right-long"></i>
+                        </a>
+                        <a href="#analytics-section" class="tactile-btn btn-secondary btn-lg">
+                            <span>View Analytics</span>
+                            <i class="fa-solid fa-chart-line"></i>
+                        </a>
+                    </div>
+
+                    <!-- Live Signal Stream Pill -->
+                    <div class="hero-live-ticker glass-card">
+                        <div class="ticker-label"><i class="fa-solid fa-satellite-dish"></i> Live Stream:</div>
+                        <div class="ticker-content" id="live-ticker-text">
+                            <span class="ticker-domain">neurohealth.ai</span> registered 2m ago in <span class="ticker-industry">Healthcare</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3D Interactive Hero Canvas Centerpiece -->
+                <div class="hero-3d-stage" id="hero-3d-container">
+                    <canvas id="three-hero-canvas"></canvas>
+
+                    <!-- Floating Overlay Glass Cards for Parallax Visual Depth -->
+                    <div class="glass-float-card float-1 tilt-target" data-tilt-speed="0.05">
+                        <div class="float-card-header">
+                            <span class="extension-pill">.ai</span>
+                            <span class="score-badge high-score"><i class="fa-solid fa-fire"></i> 94 Lead Score</span>
+                        </div>
+                        <div class="float-domain-name">smarthealthcare.ai</div>
+                        <div class="float-meta"><i class="fa-solid fa-microchip"></i> Healthcare • 2h ago</div>
+                    </div>
+
+                    <div class="glass-float-card float-2 tilt-target" data-tilt-speed="0.08">
+                        <div class="float-card-header">
+                            <span class="extension-pill com-extension">.com</span>
+                            <span class="score-badge high-score"><i class="fa-solid fa-bolt"></i> 89 Lead Score</span>
+                        </div>
+                        <div class="float-domain-name">digitalhealthhub.com</div>
+                        <div class="float-meta"><i class="fa-solid fa-heart-pulse"></i> Digital Health • 5h ago</div>
+                    </div>
+
+                    <div class="hero-3d-hint">
+                        <i class="fa-solid fa-hand-pointer"></i> Drag to rotate 3D matrix • Move mouse for light perspective
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: Statistics Dashboard -->
+        <section id="stats-dashboard" class="stats-section">
+            <div class="section-header center">
+                <span class="section-subtitle">PLATFORM METRICS</span>
+                <h2 class="section-title">Real-time Lead Index</h2>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card glass-card tilt-card">
+                    <div class="stat-icon-wrapper cyan">
+                        <i class="fa-solid fa-globe"></i>
+                    </div>
+                    <div class="stat-info">
+                        <div class="stat-value" id="stat-total-domains">24,890</div>
+                        <div class="stat-label">Total Domains Indexed</div>
+                    </div>
+                    <div class="stat-trend positive">
+                        <i class="fa-solid fa-arrow-trend-up"></i> +12.4%
+                    </div>
+                </div>
+
+                <div class="stat-card glass-card tilt-card">
+                    <div class="stat-icon-wrapper violet">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </div>
+                    <div class="stat-info">
+                        <div class="stat-value" id="stat-new-today">1,428</div>
+                        <div class="stat-label">New Domains Today</div>
+                    </div>
+                    <div class="stat-trend positive">
+                        <i class="fa-solid fa-arrow-trend-up"></i> +8.1%
+                    </div>
+                </div>
+
+                <div class="stat-card glass-card tilt-card">
+                    <div class="stat-icon-wrapper emerald">
+                        <i class="fa-solid fa-bullseye"></i>
+                    </div>
+                    <div class="stat-info">
+                        <div class="stat-value" id="stat-potential-leads">612</div>
+                        <div class="stat-label">High-Relevance Leads</div>
+                    </div>
+                    <div class="stat-trend positive">
+                        <i class="fa-solid fa-arrow-trend-up"></i> +15.3%
+                    </div>
+                </div>
+
+                <div class="stat-card glass-card tilt-card">
+                    <div class="stat-icon-wrapper amber">
+                        <i class="fa-solid fa-layer-group"></i>
+                    </div>
+                    <div class="stat-info">
+                        <div class="stat-value" id="stat-industries-count">18</div>
+                        <div class="stat-label">Industries Classified</div>
+                    </div>
+                    <div class="stat-trend neutral">
+                        <i class="fa-solid fa-check"></i> Active
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 3: Search & Discovery Engine -->
+        <section id="discovery-section" class="discovery-section">
+            <div class="section-header">
+                <div>
+                    <span class="section-subtitle">DOMAINS EXPLORER</span>
+                    <h2 class="section-title">Search & Filter Emerging Leads</h2>
+                </div>
+                <div class="api-status-badge" id="api-mode-indicator">
+                    <span class="status-indicator-dot mock"></span>
+                    <span id="api-status-text">Mode: Demo Mock Dataset</span>
+                </div>
+            </div>
+
+            <!-- Tactile Search Console Bar -->
+            <div class="search-console-container glass-card">
+                <div class="search-input-wrapper">
+                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                    <input type="text" id="domain-search-input" class="tactile-input" placeholder="Search industries, keywords, or domain names (e.g. Healthcare, AI, FinTech)..." autocomplete="off">
+                    <button id="clear-search-btn" class="clear-btn hidden" aria-label="Clear Search">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <button id="execute-search-btn" class="tactile-btn btn-primary">
+                    <i class="fa-solid fa-rocket"></i>
+                    <span>Search</span>
+                </button>
+            </div>
+
+            <!-- Quick Keyword Suggestion Tags -->
+            <div class="quick-tags-wrapper">
+                <span class="tags-label"><i class="fa-solid fa-lightbulb"></i> Popular Searches:</span>
+                <div class="tags-container">
+                    <button class="quick-tag-chip" data-keyword="Healthcare">Healthcare</button>
+                    <button class="quick-tag-chip" data-keyword="Artificial Intelligence">Artificial Intelligence</button>
+                    <button class="quick-tag-chip" data-keyword="FinTech">FinTech</button>
+                    <button class="quick-tag-chip" data-keyword="Education">Education</button>
+                    <button class="quick-tag-chip" data-keyword="Renewable Energy">Renewable Energy</button>
+                    <button class="quick-tag-chip" data-keyword="E-commerce">E-commerce</button>
+                </div>
+            </div>
+
+            <!-- Industry Filter Mechanical Keycaps / Switch Row -->
+            <div class="filter-controls-bar">
+                <div class="filter-switches-scroll" id="industry-filters">
+                    <button class="filter-switch active" data-industry="ALL">
+                        <i class="fa-solid fa-border-all"></i> All Industries
+                    </button>
+                    <button class="filter-switch" data-industry="Healthcare">
+                        <i class="fa-solid fa-heart-pulse"></i> Healthcare
+                    </button>
+                    <button class="filter-switch" data-industry="Artificial Intelligence">
+                        <i class="fa-solid fa-robot"></i> Artificial Intelligence
+                    </button>
+                    <button class="filter-switch" data-industry="Finance">
+                        <i class="fa-solid fa-chart-pie"></i> Finance / FinTech
+                    </button>
+                    <button class="filter-switch" data-industry="Education">
+                        <i class="fa-solid fa-graduation-cap"></i> Education
+                    </button>
+                    <button class="filter-switch" data-industry="Technology">
+                        <i class="fa-solid fa-microchip"></i> Technology
+                    </button>
+                    <button class="filter-switch" data-industry="Renewable Energy">
+                        <i class="fa-solid fa-leaf"></i> Renewable Energy
+                    </button>
+                    <button class="filter-switch" data-industry="E-commerce">
+                        <i class="fa-solid fa-bag-shopping"></i> E-commerce
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sorting & Date Filter Tools Bar -->
+            <div class="discovery-tools-bar">
+                <div class="results-counter-pill">
+                    Showing <strong id="visible-results-count">0</strong> discovered leads
+                </div>
+
+                <div class="tools-group">
+                    <div class="select-wrapper">
+                        <i class="fa-solid fa-calendar-days select-icon"></i>
+                        <select id="date-filter-select" class="tactile-select">
+                            <option value="ALL">All Time</option>
+                            <option value="TODAY">Registered Today</option>
+                            <option value="WEEK">Last 7 Days</option>
+                            <option value="MONTH">Last 30 Days</option>
+                        </select>
+                    </div>
+
+                    <div class="select-wrapper">
+                        <i class="fa-solid fa-arrow-down-short-wide select-icon"></i>
+                        <select id="sort-order-select" class="tactile-select">
+                            <option value="NEWEST">Newest First</option>
+                            <option value="SCORE_DESC">Highest Lead Score</option>
+                            <option value="ALPHA_ASC">Alphabetical (A-Z)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Loading Spinner Skeleton State -->
+            <div id="discovery-loading" class="loading-container hidden">
+                <div class="3d-spinner">
+                    <div class="spinner-ring"></div>
+                    <div class="spinner-core"></div>
+                </div>
+                <p>Scanning domain registries & evaluating lead vectors...</p>
+            </div>
+
+            <!-- Empty Results State -->
+            <div id="discovery-empty" class="empty-state-container glass-card hidden">
+                <div class="empty-icon"><i class="fa-solid fa-magnifying-glass-chart"></i></div>
+                <h3>No Domain Leads Found</h3>
+                <p>No newly registered domains matched your search criteria or industry filter. Try adjusting your search query or selecting "All Industries".</p>
+                <button id="reset-filters-btn" class="tactile-btn btn-secondary">
+                    <i class="fa-solid fa-rotate-left"></i> Reset All Filters
+                </button>
+            </div>
+
+            <!-- Domain Discovery 3D Cards Grid -->
+            <div id="domain-cards-grid" class="cards-grid">
+                <!-- Cards dynamically populated by app.js -->
+            </div>
+        </section>
+
+        <!-- SECTION 4: Analytics Visualizations -->
+        <section id="analytics-section" class="analytics-section">
+            <div class="section-header">
+                <div>
+                    <span class="section-subtitle">DATA INTELLIGENCE</span>
+                    <h2 class="section-title">Industry Trends & Lead Analytics</h2>
+                </div>
+                <div class="analytics-refresh-time">
+                    <i class="fa-solid fa-sync fa-spin-pulse"></i> Auto-refreshed 1m ago
+                </div>
+            </div>
+
+            <div class="analytics-grid">
+                <!-- Chart Card 1: Registration Trends (SVG Line Chart) -->
+                <div class="analytics-card glass-card tilt-card">
+                    <div class="card-title-bar">
+                        <h3><i class="fa-solid fa-chart-line text-cyan"></i> Daily Domain Registrations (7 Days)</h3>
+                        <span class="chart-tag">Volume</span>
+                    </div>
+                    <div class="chart-container" id="trend-chart-container">
+                        <!-- Rendered by JavaScript SVG -->
+                    </div>
+                </div>
+
+                <!-- Chart Card 2: Industry Breakdown (SVG Donut Visual) -->
+                <div class="analytics-card glass-card tilt-card">
+                    <div class="card-title-bar">
+                        <h3><i class="fa-solid fa-chart-pie text-violet"></i> Industry Category Distribution</h3>
+                        <span class="chart-tag">Share</span>
+                    </div>
+                    <div class="chart-container" id="industry-chart-container">
+                        <!-- Rendered by JavaScript SVG -->
+                    </div>
+                </div>
+
+                <!-- Chart Card 3: Lead Score Distribution -->
+                <div class="analytics-card glass-card tilt-card full-width">
+                    <div class="card-title-bar">
+                        <h3><i class="fa-solid fa-gauge-high text-cyan"></i> Lead Relevance Score Tier Breakdown</h3>
+                        <span class="chart-tag">Lead Quality</span>
+                    </div>
+                    <div class="score-breakdown-grid">
+                        <div class="score-tier-box high">
+                            <div class="tier-header">
+                                <span class="tier-dot high"></span>
+                                <span class="tier-name">High Potential (80-100)</span>
+                            </div>
+                            <div class="tier-count">612 Leads</div>
+                            <div class="tier-bar-bg"><div class="tier-bar-fill high" style="width: 42%;"></div></div>
+                            <p class="tier-desc">Strong startup keywords, verified TLD, active DNS query match.</p>
+                        </div>
+
+                        <div class="score-tier-box medium">
+                            <div class="tier-header">
+                                <span class="tier-dot medium"></span>
+                                <span class="tier-name">Moderate Potential (50-79)</span>
+                            </div>
+                            <div class="tier-count">1,104 Leads</div>
+                            <div class="tier-bar-bg"><div class="tier-bar-fill medium" style="width: 70%;"></div></div>
+                            <p class="tier-desc">Industry relevant keywords, default parking nameservers.</p>
+                        </div>
+
+                        <div class="score-tier-box low">
+                            <div class="tier-header">
+                                <span class="tier-dot low"></span>
+                                <span class="tier-name">Low / Speculative (&lt;50)</span>
+                            </div>
+                            <div class="tier-count">480 Leads</div>
+                            <div class="tier-bar-bg"><div class="tier-bar-fill low" style="width: 28%;"></div></div>
+                            <p class="tier-desc">Generic keywords or short term domain parking patterns.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 5: Saved Leads Workspace -->
+        <section id="saved-leads-section" class="saved-leads-section">
+            <div class="section-header">
+                <div>
+                    <span class="section-subtitle">BOOKMARKED LEADS</span>
+                    <h2 class="section-title">Saved Startup Workspace</h2>
+                </div>
+                <div class="saved-actions-group">
+                    <button id="export-csv-btn" class="tactile-btn btn-secondary">
+                        <i class="fa-solid fa-file-csv"></i> Export to CSV
+                    </button>
+                    <button id="clear-saved-btn" class="tactile-btn btn-danger">
+                        <i class="fa-solid fa-trash-can"></i> Clear All
+                    </button>
+                </div>
+            </div>
+
+            <!-- Empty Saved State -->
+            <div id="saved-empty-state" class="empty-state-container glass-card">
+                <div class="empty-icon"><i class="fa-regular fa-bookmark"></i></div>
+                <h3>No Saved Leads Yet</h3>
+                <p>Bookmark interesting domain leads from the discovery grid to monitor them or export them for outreach research.</p>
+                <a href="#discovery-section" class="tactile-btn btn-primary">
+                    <i class="fa-solid fa-compass"></i> Discover Leads
+                </a>
+            </div>
+
+            <!-- Saved Leads Grid -->
+            <div id="saved-cards-grid" class="cards-grid hidden">
+                <!-- Dynamically populated by app.js -->
+            </div>
+        </section>
+
+        <!-- SECTION 6: About & College Project Info -->
+        <section id="about-section" class="about-section">
+            <div class="about-card glass-card">
+                <div class="about-grid">
+                    <div class="about-text">
+                        <span class="section-subtitle">PROJECT CONTEXT</span>
+                        <h2 class="section-title">About DomainPulse AI</h2>
+                        <p>
+                            DomainPulse AI is a college project prototype designed to demonstrate how automated domain registry intelligence can be leveraged for early-stage venture identification and startup lead generation.
+                        </p>
+                        <p>
+                            When entrepreneurs register domain names, they leave early digital footprints of upcoming launches. By classifying these registrations through industry vectoring and lead scoring, DomainPulse AI translates raw registry updates into actionable market insight.
+                        </p>
+
+                        <div class="disclaimer-callout">
+                            <i class="fa-solid fa-shield-halved disclaimer-icon"></i>
+                            <div>
+                                <strong>Important Disclaimer:</strong> Domain registration does not guarantee an operational business or corporation exists. DomainPulse AI provides statistical probability scores and initial exploratory leads for research purposes.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="about-features-list">
+                        <div class="feature-box">
+                            <i class="fa-solid fa-brain feature-icon"></i>
+                            <h4>Intelligent Scoring</h4>
+                            <p>Combines TLD authority, brandability metrics, and industry keyword relevance.</p>
+                        </div>
+                        <div class="feature-box">
+                            <i class="fa-solid fa-database feature-icon"></i>
+                            <h4>Flask REST API Ready</h4>
+                            <p>Built with modular JavaScript architecture ready to connect to a Python Flask backend.</p>
+                        </div>
+                        <div class="feature-box">
+                            <i class="fa-solid fa-cubes feature-icon"></i>
+                            <h4>3D Tactile UI</h4>
+                            <p>Awwwards-inspired physical glass and claymorphic design with perspective tilt physics.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- SECTION 7: Domain Lead Details Modal Drawer -->
+    <div id="domain-modal" class="modal-overlay hidden" aria-hidden="true" role="dialog">
+        <div class="modal-backdrop" id="modal-backdrop-close"></div>
+
+        <div class="modal-content glass-card tilt-modal">
+            <button class="modal-close-btn" id="modal-close-x" aria-label="Close Modal">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <div class="modal-header">
+                <div class="modal-badge-row">
+                    <span id="modal-industry-tag" class="industry-badge">Healthcare</span>
+                    <span id="modal-tld-tag" class="tld-badge">.ai</span>
+                    <span id="modal-status-tag" class="verification-badge verified"><i class="fa-solid fa-check-double"></i> Verified Registration</span>
+                </div>
+                <h2 id="modal-domain-title" class="modal-domain-title">smarthealthcare.ai</h2>
+                <p id="modal-registered-date" class="modal-date"><i class="fa-solid fa-calendar"></i> Registered: Dec 15, 2026 (2 hours ago)</p>
+            </div>
+
+            <div class="modal-body">
+                <!-- Score Gauge Metric -->
+                <div class="modal-score-banner">
+                    <div class="score-circle-wrapper">
+                        <svg class="score-gauge-svg" viewBox="0 0 100 100">
+                            <circle class="gauge-bg" cx="50" cy="50" r="42"></circle>
+                            <circle id="modal-gauge-bar" class="gauge-bar" cx="50" cy="50" r="42" stroke-dasharray="264" stroke-dashoffset="30"></circle>
+                        </svg>
+                        <div id="modal-score-value" class="score-number">94</div>
+                    </div>
+                    <div class="score-banner-text">
+                        <h3>Lead Relevance Score</h3>
+                        <p id="modal-score-explanation">High commercial viability. Strong healthcare AI keyword match with premium .ai TLD authority.</p>
+                    </div>
+                </div>
+
+                <!-- Modal Data Grid -->
+                <div class="modal-data-grid">
+                    <div class="data-box">
+                        <span class="data-label">Estimated Business Focus</span>
+                        <span id="modal-business-hypothesis" class="data-val">AI-driven patient diagnostics & healthcare management portal.</span>
+                    </div>
+
+                    <div class="data-box">
+                        <span class="data-label">Keyword Match Intensity</span>
+                        <div id="modal-keywords-container" class="modal-tags-flex">
+                            <span class="modal-chip">Healthcare</span>
+                            <span class="modal-chip">AI</span>
+                            <span class="modal-chip">Smart</span>
+                        </div>
+                    </div>
+
+                    <div class="data-box">
+                        <span class="data-label">Web Availability Check</span>
+                        <span id="modal-web-status" class="data-val status-parking"><i class="fa-solid fa-server"></i> Default Registrar Parking Page</span>
+                    </div>
+
+                    <div class="data-box">
+                        <span class="data-label">Registrant Privacy</span>
+                        <span class="data-val"><i class="fa-solid fa-lock"></i> WHOIS Privacy Protected</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button id="modal-bookmark-btn" class="tactile-btn btn-primary">
+                    <i class="fa-regular fa-bookmark"></i> Save to My Leads
+                </button>
+                <button id="modal-copy-btn" class="tactile-btn btn-secondary">
+                    <i class="fa-regular fa-copy"></i> Copy Domain Name
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Element -->
+    <div id="toast-notification" class="toast-wrapper hidden">
+        <div class="toast-content glass-card">
+            <i id="toast-icon" class="fa-solid fa-circle-check toast-icon"></i>
+            <span id="toast-message">Lead saved to your workspace!</span>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-content">
+            <div class="footer-brand">
+                <div class="nav-brand">
+                    <div class="brand-logo-3d">
+                        <div class="logo-core"></div>
+                    </div>
+                    <span class="brand-name">DomainPulse <span class="brand-ai">AI</span></span>
+                </div>
+                <p>Discover tomorrow's businesses today through real-time domain registry intelligence.</p>
+                <div class="college-tag">
+                    <i class="fa-solid fa-graduation-cap"></i> College Final Project & Startup Intelligence Demo
+                </div>
+            </div>
+
+            <div class="footer-links-group">
+                <h4>Navigation</h4>
+                <ul>
+                    <li><a href="#hero">Home</a></li>
+                    <li><a href="#discovery-section">Discover Domains</a></li>
+                    <li><a href="#analytics-section">Analytics</a></li>
+                    <li><a href="#saved-leads-section">Saved Workspace</a></li>
+                </ul>
+            </div>
+
+            <div class="footer-links-group">
+                <h4>Tech Stack</h4>
+                <ul>
+                    <li><span><i class="fa-brands fa-html5"></i> HTML5 & CSS3 3D</span></li>
+                    <li><span><i class="fa-brands fa-js"></i> Vanilla JS (ES6+)</span></li>
+                    <li><span><i class="fa-solid fa-cube"></i> Three.js WebGL</span></li>
+                    <li><span><i class="fa-brands fa-python"></i> Flask REST API Ready</span></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="footer-bottom">
+            <p>&copy; 2026 DomainPulse AI. Designed for Academic & Startup Lead Research.</p>
+        </div>
+    </footer>
+
+    <!-- Application Script -->
+    <script src="app.js"></script>
+</body>
+</html>
